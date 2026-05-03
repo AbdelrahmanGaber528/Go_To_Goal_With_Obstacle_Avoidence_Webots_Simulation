@@ -1,0 +1,44 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackground.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackgroundLight.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/floors/protos/RectangleArena.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/BrushedAluminium.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/gctronic/e-puck/protos/E-puck.proto"
+
+WorldInfo {
+  title "Robotics_Project"
+}
+Viewpoint {
+  orientation 0.31269943260115646 0.3590704219623522 -0.8793676687954209 1.5610635445408778
+  position -1.080824198176567 4.444388778004156 3.6944696512168314
+}
+TexturedBackground {
+  texture "noon_building_overcast"
+}
+TexturedBackgroundLight {
+  texture "noon_stormy_empty"
+  luminosity 0
+}
+RectangleArena {
+  translation -0.100508 -0.22353 1e-09
+  floorSize 3 3
+  floorTileSize 0.9 0.8
+  wallThickness 0.05
+  wallHeight 0.3
+  wallAppearance BrushedAluminium {
+    colorOverride 0.7 0.6 0.6
+    IBLStrength 17
+  }
+}
+E-puck {
+  translation -1.27564 0.501163 -0.000325057
+  rotation -0.028716563823522345 -0.02532360932394818 0.9992667680719587 -0.39154973859258035
+  controller "Go_To_Goal_With_Obstacle"
+  groundSensorsSlot [
+    GPS {
+    }
+    Compass {
+    }
+  ]
+}

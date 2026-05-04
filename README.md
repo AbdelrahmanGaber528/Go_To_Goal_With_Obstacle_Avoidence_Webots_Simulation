@@ -32,8 +32,8 @@ The controller operates in a loop, switching between three states based on senso
 
 ### State Transitions:
 1.  **Seek Goal**: Default state. Active when the path is clear.
-2.  **Avoid Obstacle**: Triggered when any front sensor (`ps0, ps1, ps6, ps7`) exceeds a value of **140.0**.
-3.  **Stop**: Triggered when the robot is within **12cm** of the target.
+2.  **Avoid Obstacle**: Triggered when the **Front Region** exceeds a value of **140.0**.
+3.  **Stop**: Triggered when the robot's distance to the goal is less than **12cm**.
 
 ---
 
@@ -48,23 +48,22 @@ $$Distance = \sqrt{(X_{goal} - X_{curr})^2 + (Y_{goal} - Y_{curr})^2}$$
 2.  **Robot Angle**: Derived from the Compass using `math.atan2(com[0], com[1])`.
 3.  **Angle Error**: The difference between where we are pointing and where we want to go.
 
-### Control Strategy (Proportional Control)
-The steering speed is calculated as:
-$$Steering = K_p \times AngleError$$
-Where $K_p$ (Proportional Gain) is set to **4.0**.
-
 ---
 
 ## 5. Obstacle Avoidance Strategy
 
-### Sensor Grouping
-The 8 IR sensors are grouped into regions to determine which way to turn:
-*   **Front**: `max(ps0, ps1, ps6, ps7)`
-*   **Left Region**: Weighted sum of `ps6` and `ps5`.
-*   **Right Region**: Weighted sum of `ps1` and `ps2`.
+### Region Analysis
+The controller groups the 8 IR sensors into three logic regions:
+*   **Front**: `max(ps0, ps1, ps6, ps7)` - Triggers the state change.
+*   **Left Region**: `ps6 * 1.0 + ps5 * 0.5` - Determines if an obstacle is on the left.
+*   **Right Region**: `ps1 * 1.0 + ps2 * 0.5` - Determines if an obstacle is on the right.
 
 ### The "Sharp Pivot" Maneuver
-When an obstacle is detected, the robot does not just turn; it **pivots**. By setting one wheel to a negative velocity (`-0.5 * MAX_SPEED`), the robot rotates sharply in place. This ensures that the wide "shoulders" of the robot do not hit the box while it is trying to turn away.
+When an obstacle is detected, the robot performs a **high-intensity pivot**. 
+*   **Obstacle on Left**: Set `left_motor` to `0.75 * MAX_SPEED` and `right_motor` to `-0.5 * MAX_SPEED`.
+*   **Obstacle on Right**: Set `left_motor` to `-0.5 * MAX_SPEED` and `right_motor` to `0.75 * MAX_SPEED`.
+
+This negative wheel speed creates a "snap" rotation that clears the corner of the box immediately, preventing the robot from scraping or "flopping" into the obstacle.
 
 ---
 

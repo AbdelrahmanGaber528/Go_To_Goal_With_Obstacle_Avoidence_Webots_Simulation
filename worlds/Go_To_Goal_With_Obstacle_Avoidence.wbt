@@ -5,13 +5,15 @@ EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/project
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/floors/protos/RectangleArena.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/BrushedAluminium.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/gctronic/e-puck/protos/E-puck.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/factory/containers/protos/WoodenBox.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/fruits/protos/Orange.proto"
 
 WorldInfo {
   title "Robotics_Project"
 }
 Viewpoint {
-  orientation 0.31269943260115646 0.3590704219623522 -0.8793676687954209 1.5610635445408778
-  position -1.080824198176567 4.444388778004156 3.6944696512168314
+  orientation 0.4802297672276116 -0.019847985978434922 -0.8769181422009203 3.21404143309012
+  position 1.9528327341995613 -1.086079948451338 1.8592404707386647
 }
 TexturedBackground {
   texture "noon_building_overcast"
@@ -32,8 +34,12 @@ RectangleArena {
   }
 }
 E-puck {
-  translation -1.27564 0.501163 -0.000325057
-  rotation -0.028716563823522345 -0.02532360932394818 0.9992667680719587 -0.39154973859258035
+  hidden translation_1 0 0.026000000000000013 0.02
+  hidden rotation_1 0 -0.9999999999999999 0 3.9113746006439984
+  hidden translation_2 0 -0.025999999999999284 0.02
+  hidden rotation_2 0 1 0 5.430334466700228
+  translation 0.456797 -1.0115 -7.19475e-05
+  rotation 0.02502203711735244 -0.13612824815228047 -0.9903751802794175 0.1288616862277202
   controller "Go_To_Goal_With_Obstacle"
   groundSensorsSlot [
     GPS {
@@ -41,4 +47,53 @@ E-puck {
     Compass {
     }
   ]
+}
+WoodenBox {
+  translation -0.702728 0.483037 0.1
+  name "wooden box(1)"
+  size 0.2 0.2 0.2
+}
+WoodenBox {
+  translation -0.670736 -0.118453 0.1
+  name "wooden box(6)"
+  size 0.2 0.2 0.2
+}
+WoodenBox {
+  translation -0.242982 0.70809 0.1
+  name "wooden box(8)"
+  size 0.2 0.2 0.2
+}
+WoodenBox {
+  translation 0.575627 -1.26745 0.1
+  name "wooden box(2)"
+  size 0.2 0.2 0.2
+}
+WoodenBox {
+  translation 1.16559 -0.270389 0.1
+  name "wooden box(3)"
+  size 0.2 0.2 0.2
+}
+WoodenBox {
+  translation 0.667777 -0.681826 0.1
+  name "wooden box(5)"
+  size 0.2 0.2 0.2
+}
+WoodenBox {
+  translation -0.653539 -1.05328 0.1
+  name "wooden box(9)"
+  size 0.2 0.2 0.2
+}
+WoodenBox {
+  translation 0.0404548 -1.27333 0.1
+  name "wooden box(7)"
+  size 0.2 0.2 0.2
+}
+WoodenBox {
+  translation 0.50497 0.0173072 0.1
+  name "wooden box(4)"
+  size 0.2 0.2 0.2
+}
+Orange {
+  hidden linearVelocity_0 0 0 -4.7369515717340015e-17
+  translation 0.866076 -1.52142 0.04976456100000001
 }

@@ -1,81 +1,307 @@
-# Learning Guide: E-puck Go-To-Goal & Obstacle Avoidance
+# Go-To-Goal and Obstacle Avoidance Robotics Project
 
-This guide explains the architecture, logic, and mathematics behind the **Finite State Machine (FSM)** controller designed for the Gctronic e-puck robot in Webots.
+This repository contains a complete Webots simulation project featuring a Gctronic e-puck robot programmed to navigate a complex environment. The robot's primary objective is to reach a target destination (represented by an orange) while autonomously avoiding static obstacles (wooden boxes) using a Finite State Machine (FSM) and reactive control logic.
 
 ---
 
 ## 1. Project Overview
-The goal of this project is to guide a mobile robot to a specific target coordinate (`(0.875492, -1.52608)`) while ensuring it never collides with obstacles (wooden boxes and walls).
+The mission of this project is to demonstrate fundamental mobile robotics concepts: **Localization**, **Path Following**, and **Obstacle Avoidance**. 
 
-### Key Technologies:
-*   **Simulator**: Webots R2025a
-*   **Robot**: e-puck (Differential Drive)
-*   **Coordinate System**: ENU (East-North-Up)
-*   **Language**: Python 3
-
----
-
-## 2. Robot Configuration
-The robot is equipped with three primary types of hardware:
-
-| Hardware | Function |
-| :--- | :--- |
-| **GPS** | Provides current $(X, Y)$ coordinates for localization. |
-| **Compass** | Provides a vector pointing to North to calculate heading. |
-| **Distance Sensors** | 8 Infrared sensors (`ps0` to `ps7`) that detect proximity. |
-| **Motors** | Two independent motors (Left/Right) for differential steering. |
+*   **Platform**: Gctronic e-puck robot.
+*   **Environment**: A 3x3 meter arena with scattered wooden boxes.
+*   **Target**: GPS Coordinates `(0.875, -1.526)`.
+*   **Control Strategy**: Finite State Machine with PID-based steering and Weighted-Sensor Obstacle Avoidance.
 
 ---
 
-## 3. Finite State Machine (FSM) Architecture
-The controller operates in a loop, switching between three states based on sensor input.
+## 2. Hardware Components & Robot Specifications
 
-### State Transitions:
-1.  **Seek Goal**: Default state. Active when the path is clear.
-2.  **Avoid Obstacle**: Triggered when the **Front Region** exceeds a value of **140.0**.
-3.  **Stop**: Triggered when the robot's distance to the goal is less than **12cm**.
+### The E-puck Robot
+The e-puck is a small, differential-drive mobile robot. Its physical characteristics are crucial for the controller logic:
+*   **Diameter**: ~7.4 cm.
+*   **Wheel Base**: ~5.3 cm.
+*   **Max Wheel Velocity**: 6.28 rad/s (approx. 13 cm/s).
 
----
-
-## 4. The Mathematics of Navigation
-
-### Localization
-Using the GPS data $(X_{curr}, Y_{curr})$ and the Target $(X_{goal}, Y_{goal})$, we calculate the distance:
-$$Distance = \sqrt{(X_{goal} - X_{curr})^2 + (Y_{goal} - Y_{curr})^2}$$
-
-### Heading & Steering
-1.  **Target Angle**: The world angle to the goal using `math.atan2(dy, dx)`.
-2.  **Robot Angle**: Derived from the Compass using `math.atan2(com[0], com[1])`.
-3.  **Angle Error**: The difference between where we are pointing and where we want to go.
+### Sensors & Actuators
+1.  **Motors**: Two independent DC motors for the left and right wheels. By varying their speeds, the robot can move forward, backward, or rotate in place.
+2.  **GPS**: Returns the $(x, y, z)$ coordinates of the robot in the world. Essential for calculating the distance to the goal.
+3.  **Compass**: Returns a vector indicating the robot's orientation relative to the world's North. Used to calculate the current heading.
+4.  **Proximity Sensors (ps0-ps7)**: 8 Infrared (IR) sensors placed around the robot's body. They measure reflected light to detect nearby objects.
+    *   `ps0` & `ps7`: Front-facing.
+    *   `ps1` & `ps6`: Front-diagonal.
+    *   `ps2` & `ps5`: Side-facing.
+    *   `ps3` & `ps4`: Rear-facing.
 
 ---
 
-## 5. Obstacle Avoidance Strategy
+## 3. The Mathematics of Navigation
 
-### Region Analysis
-The controller groups the 8 IR sensors into three logic regions:
-*   **Front**: `max(ps0, ps1, ps6, ps7)` - Triggers the state change.
-*   **Left Region**: `ps6 * 1.0 + ps5 * 0.5` - Determines if an obstacle is on the left.
-*   **Right Region**: `ps1 * 1.0 + ps2 * 0.5` - Determines if an obstacle is on the right.
+### A. Localization and Distance
+To determine how far the robot is from the goal, we use the **Euclidean Distance** formula:
+$$d = \sqrt{(X_{goal} - X_{curr})^2 + (Y_{goal} - Y_{curr})^2}$$
+Where $(X_{curr}, Y_{curr})$ is provided by the GPS.
 
-### The "Sharp Pivot" Maneuver
-When an obstacle is detected, the robot performs a **high-intensity pivot**. 
-*   **Obstacle on Left**: Set `left_motor` to `0.75 * MAX_SPEED` and `right_motor` to `-0.5 * MAX_SPEED`.
-*   **Obstacle on Right**: Set `left_motor` to `-0.5 * MAX_SPEED` and `right_motor` to `0.75 * MAX_SPEED`.
-
-This negative wheel speed creates a "snap" rotation that clears the corner of the box immediately, preventing the robot from scraping or "flopping" into the obstacle.
-
----
-
-## 6. Stability Features
-*   **Speed Damping**: The robot's base speed decreases as it approaches the goal ($Speed \propto Distance$).
-*   **Alignment Scaling**: The robot slows down if it is not facing the goal (`base_speed *= cos(error)`), prioritizing rotation over forward motion.
-*   **Lockout**: Obstacle avoidance is disabled when very close to the goal (within 18cm) to prevent the robot from "avoiding" its own target.
+### B. Heading and Bearing
+1.  **Target Bearing ($\theta_{target}$)**: The angle from the robot to the goal.
+    $$\theta_{target} = \operatorname{atan2}(Y_{goal} - Y_{curr}, X_{goal} - X_{curr})$$
+2.  **Robot Heading ($\theta_{robot}$)**: The current direction the robot is facing, derived from the compass.
+    $$\theta_{robot} = \operatorname{atan2}(Compass_x, Compass_y)$$
+3.  **Angle Error ($\alpha$)**: The difference between the target bearing and current heading.
+    $$\alpha = \theta_{target} - \theta_{robot}$$
+    *Note: The error is normalized to the range $[-\pi, \pi]$ to ensure the robot always turns the shortest way.*
 
 ---
 
-## 7. How to Tune
-To change the robot's behavior, modify the constants at the top of `Go_To_Goal_With_Obstacle.py`:
-*   `MAX_SPEED`: Change the overall speed (Max 6.28).
-*   `OBSTACLE_SENSITIVITY`: Increase to get closer to boxes, decrease to avoid from further away.
-*   `GOAL_THRESHOLD`: Adjust how close the robot gets before stopping.
+## 4. Control Logic: The Finite State Machine (FSM)
+
+The robot operates in one of three states, prioritized to ensure safety and goal completion.
+
+### State 1: GO_TO_GOAL
+The default state. The robot calculates the steering command using a Proportional (P) controller:
+*   **Steering Output**: $S = k_p \times \alpha$
+*   **Wheel Speeds**: 
+    *   $V_{left} = V_{base} - S$
+    *   $V_{right} = V_{base} + S$
+*   **Speed Damping**: As the robot approaches the goal ($d < 0.6m$), the $V_{base}$ is linearly reduced to prevent overshoot.
+
+### State 2: AVOID_OBSTACLE
+Triggered when any front IR sensor (`ps0, ps1, ps6, ps7`) detects a value higher than the `OBSTACLE_TRIGGER` (80.0).
+*   **Logic**: Uses a weighted sum of sensor readings to adjust wheel speeds (similar to Braitenberg vehicles).
+*   **Influence**: Sensors on the right (`ps0, ps1, ps2`) push the robot to turn left, and vice versa.
+*   **Cooldown**: To prevent "chattering" or rapid state switching, a cooldown counter (`AVOID_COOLDOWN`) keeps the robot in the avoidance state for a short period even after the obstacle is no longer directly in front.
+
+### State 3: STOP
+Triggered when $d < \text{GOAL\_THRESHOLD}$ (0.1m). All motors are set to zero.
+
+---
+
+## 5. Implementation Details (Code Breakdown)
+
+### `EpuckFSM` Class
+*   `init_sensors()`: Enables GPS (at `timestep`), Compass, and all 8 Proximity Sensors.
+*   `compute_navigation()`: Performs the trigonometric calculations for distance and angle error.
+*   `update_state()`: The "brain" that checks distances and sensor thresholds to switch between Seek, Avoid, and Stop.
+*   `avoid_obstacle()`: Applies specific weights to IR sensor values to calculate a "repulsive" steering force.
+*   `go_to_goal()`: Implements the P-controller for smooth navigation toward coordinates.
+
+---
+
+## 6. How to Run
+1.  Open **Webots R2025a**.
+2.  Load the world file: `worlds/Go_To_Goal_With_Obstacle_Avoidence.wbt`.
+3.  Ensure the controller `Go_To_Goal_With_Obstacle.py` is associated with the e-puck robot.
+4.  Press the **Play** button.
+
+---
+
+## 7. Robotics & Webots Knowledge Check (30 MCQs)
+
+1.  **What type of drive system does the e-puck robot use?**
+    a) Holonomic Drive
+    b) Ackermann Steering
+    c) Differential Drive
+    d) Mecanum Drive
+    *Answer: c*
+
+2.  **Which sensor is primarily used to determine the robot's global (x, y) coordinates?**
+    a) Accelerometer
+    b) GPS
+    c) Lidar
+    d) Gyroscope
+    *Answer: b*
+
+3.  **In Webots, what does the `timestep` parameter represent?**
+    a) The total duration of the simulation.
+    b) The real-world time elapsed.
+    c) The duration of one simulation step in milliseconds.
+    d) The speed of the robot.
+    *Answer: c*
+
+4.  **What is the maximum rotational speed of an e-puck wheel motor in rad/s?**
+    a) 1.0
+    b) 3.14
+    c) 6.28
+    d) 10.0
+    *Answer: c*
+
+5.  **Which mathematical function is used to calculate the angle between two points?**
+    a) sin()
+    b) cos()
+    c) atan2()
+    d) sqrt()
+    *Answer: c*
+
+6.  **What is the purpose of normalizing the angle error in the range $[-\pi, \pi]$?**
+    a) To increase the robot's speed.
+    b) To ensure the robot turns the shortest way to the target.
+    c) To calibrate the compass.
+    d) To avoid obstacles.
+    *Answer: b*
+
+7.  **In the provided code, what triggers the `STOP` state?**
+    a) Detecting an obstacle.
+    b) Battery depletion.
+    c) Distance to goal < 0.1 meters.
+    d) A timeout.
+    *Answer: c*
+
+8.  **What behavior does a P-controller (Proportional) exhibit in steering?**
+    a) It turns at a constant speed regardless of error.
+    b) The turning intensity is proportional to the angle error.
+    c) It only turns when the error is zero.
+    d) It predicts future errors.
+    *Answer: b*
+
+9.  **Which IR sensors are located on the very front of the e-puck?**
+    a) ps3 and ps4
+    b) ps2 and ps5
+    c) ps0 and ps7
+    d) ps1 and ps6
+    *Answer: c*
+
+10. **What is a "Finite State Machine" (FSM) in robotics?**
+    a) A hardware component.
+    b) A model where the robot moves between discrete logical states.
+    c) A machine that never stops.
+    d) A type of motor.
+    *Answer: b*
+
+11. **Why is `math.sqrt(dx**2 + dy**2)` used in the code?**
+    a) To calculate speed.
+    b) To calculate the Euclidean distance to the goal.
+    c) To calculate the heading.
+    d) To normalize sensor values.
+    *Answer: b*
+
+12. **The "Braitenberg Vehicle" logic used for avoidance is primarily:**
+    a) Deliberative
+    b) Reactive
+    c) Stochastic
+    d) Manual
+    *Answer: b*
+
+13. **What does the Compass sensor return in Webots?**
+    a) A single angle in degrees.
+    b) A North-pointing vector (x, y, z).
+    c) The name of the nearest pole.
+    d) A map of the environment.
+    *Answer: b*
+
+14. **If the `angle_error` is positive in a standard coordinate system, the robot should turn:**
+    a) Right
+    b) Left
+    c) Backward
+    d) It should stop
+    *Answer: b*
+
+15. **What is the effect of the `AVOID_COOLDOWN` constant?**
+    a) It cools down the physical motors.
+    b) It prevents the robot from jittering between states when an obstacle is barely detected.
+    c) It slows down the simulation.
+    d) It resets the GPS.
+    *Answer: b*
+
+16. **In differential drive, if `left_speed = 5` and `right_speed = -5`, what happens?**
+    a) The robot moves forward fast.
+    b) The robot moves backward.
+    c) The robot rotates in place.
+    d) The robot stops.
+    *Answer: c*
+
+17. **What is the unit of distance usually used in Webots?**
+    a) Centimeters
+    b) Inches
+    c) Meters
+    d) Pixels
+    *Answer: c*
+
+18. **Which of these is NOT a state in the project's FSM?**
+    a) GO_TO_GOAL
+    b) AVOID_OBSTACLE
+    c) RECHARGE_BATTERY
+    d) STOP
+    *Answer: c*
+
+19. **What does "Localization" mean in robotics?**
+    a) Finding the goal.
+    b) Knowing the robot's own position relative to the environment.
+    c) Translating code into different languages.
+    d) Setting the motor power.
+    *Answer: b*
+
+20. **Proximity sensors on the e-puck work based on:**
+    a) Ultrasonic waves
+    b) Infrared light reflection
+    c) Laser LIDAR
+    d) Physical bumpers
+    *Answer: b*
+
+21. **In the `go_to_goal` function, why is `base_speed` multiplied by `(dist / 0.6)`?**
+    a) To speed up when near the goal.
+    b) To perform a "smooth stop" by decelerating near the target.
+    c) To save power.
+    d) To avoid hitting the goal too hard.
+    *Answer: b*
+
+22. **What happens to IR sensor values as an object gets closer?**
+    a) The values decrease toward 0.
+    b) The values increase.
+    c) The values stay the same.
+    d) The sensor turns off.
+    *Answer: b*
+
+23. **Which file extension is used for Webots world files?**
+    a) .py
+    b) .wbt
+    c) .exe
+    d) .world
+    *Answer: b*
+
+24. **What is `kp` in the context of the navigation controller?**
+    a) Kinetic Potential
+    b) Key Point
+    c) Proportional Gain
+    d) Kilopascal
+    *Answer: c*
+
+25. **The `atan2(y, x)` function is preferred over `atan(y/x)` because:**
+    a) It is faster.
+    b) It handles all four quadrants and prevents division by zero.
+    c) It uses degrees instead of radians.
+    d) It is a Python-only feature.
+    *Answer: b*
+
+26. **Which direction does the positive Z-axis usually point in Webots (ENU)?**
+    a) Forward
+    b) Right
+    c) Up
+    d) Down
+    *Answer: c*
+
+27. **What is "Odometry"?**
+    a) Measuring the robot's smell.
+    b) Using wheel encoders to estimate change in position over time.
+    c) A type of distance sensor.
+    d) The study of robot paths.
+    *Answer: b*
+
+28. **In the code, `ps_values[0]` and `ps_values[7]` represent:**
+    a) Rear sensors
+    b) Side sensors
+    c) Front sensors
+    d) Internal sensors
+    *Answer: c*
+
+29. **What is the main disadvantage of purely reactive obstacle avoidance?**
+    a) It is too slow.
+    b) The robot can get stuck in local minima (e.g., U-shaped obstacles).
+    c) It requires a map.
+    d) It uses too much memory.
+    *Answer: b*
+
+30. **To make the robot turn faster for the same angle error, you should:**
+    a) Increase `kp`.
+    b) Decrease `kp`.
+    c) Change the GPS.
+    d) Increase the `GOAL_THRESHOLD`.
+    *Answer: a*

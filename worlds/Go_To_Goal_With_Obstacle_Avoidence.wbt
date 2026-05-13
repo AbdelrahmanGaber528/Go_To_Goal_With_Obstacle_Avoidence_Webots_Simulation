@@ -12,8 +12,8 @@ WorldInfo {
   title "Robotics_Project"
 }
 Viewpoint {
-  orientation 0.4802297672276116 -0.019847985978434922 -0.8769181422009203 3.21404143309012
-  position 1.9528327341995613 -1.086079948451338 1.8592404707386647
+  orientation 0.34854123030862794 -0.007427805123805051 -0.9372640174923984 3.181527527428499
+  position 4.20679064032489 -0.38499156908556653 3.508798951657354
 }
 TexturedBackground {
   texture "noon_building_overcast"
@@ -34,12 +34,8 @@ RectangleArena {
   }
 }
 E-puck {
-  hidden translation_1 0 0.026000000000000013 0.02
-  hidden rotation_1 0 -0.9999999999999999 0 3.9113746006439984
-  hidden translation_2 0 -0.025999999999999284 0.02
-  hidden rotation_2 0 1 0 5.430334466700228
-  translation 0.456797 -1.0115 -7.19475e-05
-  rotation 0.02502203711735244 -0.13612824815228047 -0.9903751802794175 0.1288616862277202
+  translation -0.923827 0.924729 -6.39414e-05
+  rotation -0.0007095563756629667 -0.005611410686880092 -0.9999840041719934 0.2515660005781988
   controller "Go_To_Goal_With_Obstacle"
   groundSensorsSlot [
     GPS {
@@ -54,46 +50,45 @@ WoodenBox {
   size 0.2 0.2 0.2
 }
 WoodenBox {
-  translation -0.670736 -0.118453 0.1
+  translation -0.421303 -0.301497 0.1
   name "wooden box(6)"
   size 0.2 0.2 0.2
 }
 WoodenBox {
-  translation -0.242982 0.70809 0.1
+  translation -0.214898 0.693581 0.1
   name "wooden box(8)"
   size 0.2 0.2 0.2
 }
 WoodenBox {
-  translation 0.575627 -1.26745 0.1
+  translation 0.608837 -1.19919 0.1
   name "wooden box(2)"
   size 0.2 0.2 0.2
 }
 WoodenBox {
-  translation 1.16559 -0.270389 0.1
-  name "wooden box(3)"
+  translation -0.155522 -1.48139 0.1
+  name "wooden box(10)"
   size 0.2 0.2 0.2
 }
 WoodenBox {
-  translation 0.667777 -0.681826 0.1
+  translation 0.524249 -0.327133 0.1
   name "wooden box(5)"
   size 0.2 0.2 0.2
 }
 WoodenBox {
-  translation -0.653539 -1.05328 0.1
+  translation -1.07444 -0.906536 0.1
   name "wooden box(9)"
   size 0.2 0.2 0.2
 }
 WoodenBox {
-  translation 0.0404548 -1.27333 0.1
+  translation 0.034313 -1.10914 0.1
   name "wooden box(7)"
   size 0.2 0.2 0.2
 }
 WoodenBox {
-  translation 0.50497 0.0173072 0.1
+  translation 0.703748 0.880371 0.1
   name "wooden box(4)"
   size 0.2 0.2 0.2
 }
 Orange {
-  hidden linearVelocity_0 0 0 -4.7369515717340015e-17
   translation 0.866076 -1.52142 0.04976456100000001
 }

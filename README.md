@@ -1,307 +1,320 @@
-# Go-To-Goal and Obstacle Avoidance Robotics Project
+# شرح كود الـ E-puck FSM
+## Finite State Machine Robot Controller — Webots
 
-This repository contains a complete Webots simulation project featuring a Gctronic e-puck robot programmed to navigate a complex environment. The robot's primary objective is to reach a target destination (represented by an orange) while autonomously avoiding static obstacles (wooden boxes) using a Finite State Machine (FSM) and reactive control logic.
+### نظرة عامة (Overview)
+الكود ده بيتحكم في روبوت E-puck داخل بيئة Webots. الروبوت بيستخدم نظام FSM (Finite State Machine) — يعني في أي لحظة هو في حالة واحدة بس من 3 حالات، وبيتنقل بينهم بناءً على اللي الـ sensors بتقراه.
 
----
-
-## 1. Project Overview
-The mission of this project is to demonstrate fundamental mobile robotics concepts: **Localization**, **Path Following**, and **Obstacle Avoidance**. 
-
-*   **Platform**: Gctronic e-puck robot.
-*   **Environment**: A 3x3 meter arena with scattered wooden boxes.
-*   **Target**: GPS Coordinates `(0.875, -1.526)`.
-*   **Control Strategy**: Finite State Machine with PID-based steering and Weighted-Sensor Obstacle Avoidance.
+| الحالة | المعنى |
+| :--- | :--- |
+| **GO_TO_GOAL** | الروبوت شايف الطريق سالكة، بيتحرك نحو الهدف |
+| **AVOID_OBSTACLE** | الروبوت حس بعائق قدامه، بيتجنبه |
+| **STOP** | الروبوت وصل الهدف، بيوقف |
 
 ---
 
-## 2. Hardware Components & Robot Specifications
+### 1. الـ Configuration — إعدادات الروبوت
+في أول الكود في ثوابت بتتحكم في سلوك الروبوت كله:
 
-### The E-puck Robot
-The e-puck is a small, differential-drive mobile robot. Its physical characteristics are crucial for the controller logic:
-*   **Diameter**: ~7.4 cm.
-*   **Wheel Base**: ~5.3 cm.
-*   **Max Wheel Velocity**: 6.28 rad/s (approx. 13 cm/s).
+```python
+MAX_SPEED        = 6.28
+```
+*أقصى سرعة للعجل بالـ radians/second. القيمة 6.28 = 2π = دورة كاملة في الثانية.*
 
-### Sensors & Actuators
-1.  **Motors**: Two independent DC motors for the left and right wheels. By varying their speeds, the robot can move forward, backward, or rotate in place.
-2.  **GPS**: Returns the $(x, y, z)$ coordinates of the robot in the world. Essential for calculating the distance to the goal.
-3.  **Compass**: Returns a vector indicating the robot's orientation relative to the world's North. Used to calculate the current heading.
-4.  **Proximity Sensors (ps0-ps7)**: 8 Infrared (IR) sensors placed around the robot's body. They measure reflected light to detect nearby objects.
-    *   `ps0` & `ps7`: Front-facing.
-    *   `ps1` & `ps6`: Front-diagonal.
-    *   `ps2` & `ps5`: Side-facing.
-    *   `ps3` & `ps4`: Rear-facing.
+```python
+GOAL_X = 0.875492
+GOAL_Y = -1.52608
+```
+*إحداثيات الهدف في الـ world. الروبوت هيمشي لحد النقطة دي.*
 
----
+```python
+GOAL_THRESHOLD = 0.1
+```
+*لو المسافة للهدف بقت أقل من 10cm → الروبوت يعتبر نفسه وصل.*
 
-## 3. The Mathematics of Navigation
+```python
+OBSTACLE_TRIGGER = 80.0
+```
+*لو أي sensor من الـ sensors الأمامية قرأت قيمة أعلى من 80 → في عائق. كلما قللت الرقم ده، كلما الروبوت يحس بالعائق من مسافة أبعد.*
 
-### A. Localization and Distance
-To determine how far the robot is from the goal, we use the **Euclidean Distance** formula:
-$$d = \sqrt{(X_{goal} - X_{curr})^2 + (Y_{goal} - Y_{curr})^2}$$
-Where $(X_{curr}, Y_{curr})$ is provided by the GPS.
-
-### B. Heading and Bearing
-1.  **Target Bearing ($\theta_{target}$)**: The angle from the robot to the goal.
-    $$\theta_{target} = \operatorname{atan2}(Y_{goal} - Y_{curr}, X_{goal} - X_{curr})$$
-2.  **Robot Heading ($\theta_{robot}$)**: The current direction the robot is facing, derived from the compass.
-    $$\theta_{robot} = \operatorname{atan2}(Compass_x, Compass_y)$$
-3.  **Angle Error ($\alpha$)**: The difference between the target bearing and current heading.
-    $$\alpha = \theta_{target} - \theta_{robot}$$
-    *Note: The error is normalized to the range $[-\pi, \pi]$ to ensure the robot always turns the shortest way.*
+```python
+AVOID_COOLDOWN = 25
+```
+*بعد ما العائق يختفي من الـ sensors، الروبوت يفضل في حالة AVOID لـ 25 steps إضافية قبل ما يرجع للـ GO_TO_GOAL. ده بيمنع الـ flickering.*
 
 ---
 
-## 4. Control Logic: The Finite State Machine (FSM)
+### 2. الـ `__init__` و setup — التهيئة
+لما الكلاس يتعمل، بيتعمل:
+*   ربط الكود بالروبوت عبر `Robot()`
+*   حساب الـ timestep — كل كام millisecond تتحدث الـ loop
+*   تحديد الحالة الابتدائية = `GO_TO_GOAL`
+*   تشغيل الموتورات والـ sensors
 
-The robot operates in one of three states, prioritized to ensure safety and goal completion.
+```python
+self.timestep = int(self.robot.getBasicTimeStep())
+```
+*الـ timestep عادةً 32ms في Webots. يعني الـ loop بتتكرر ~31 مرة في الثانية.*
 
-### State 1: GO_TO_GOAL
-The default state. The robot calculates the steering command using a Proportional (P) controller:
-*   **Steering Output**: $S = k_p \times \alpha$
-*   **Wheel Speeds**: 
-    *   $V_{left} = V_{base} - S$
-    *   $V_{right} = V_{base} + S$
-*   **Speed Damping**: As the robot approaches the goal ($d < 0.6m$), the $V_{base}$ is linearly reduced to prevent overshoot.
+#### `init_motors`
+بيجيب العجلتين ويضبطهم على وضع السرعة (مش وضع الموضع):
+```python
+self.left_motor.setPosition(float("inf"))
+```
+*`float('inf')` معناها: الموتور يدور من غير حد — ده وضع السرعة. لو عملنا `setPosition(0)` مثلاً كان هيقف في موضع معين.*
 
-### State 2: AVOID_OBSTACLE
-Triggered when any front IR sensor (`ps0, ps1, ps6, ps7`) detects a value higher than the `OBSTACLE_TRIGGER` (80.0).
-*   **Logic**: Uses a weighted sum of sensor readings to adjust wheel speeds (similar to Braitenberg vehicles).
-*   **Influence**: Sensors on the right (`ps0, ps1, ps2`) push the robot to turn left, and vice versa.
-*   **Cooldown**: To prevent "chattering" or rapid state switching, a cooldown counter (`AVOID_COOLDOWN`) keeps the robot in the avoidance state for a short period even after the obstacle is no longer directly in front.
+#### `init_sensors`
+بيشغل 3 أنواع sensors:
+*   **GPS**: بيديه إحداثيات الروبوت في الـ world (x, y, z)
+*   **Compass**: بيديه اتجاه الروبوت (زي البوصلة)
+*   **Proximity sensors (ps0 → ps7)**: بيقيسوا المسافة من العوائق. كل واحد في اتجاه مختلف.
 
-### State 3: STOP
-Triggered when $d < \text{GOAL\_THRESHOLD}$ (0.1m). All motors are set to zero.
-
----
-
-## 5. Implementation Details (Code Breakdown)
-
-### `EpuckFSM` Class
-*   `init_sensors()`: Enables GPS (at `timestep`), Compass, and all 8 Proximity Sensors.
-*   `compute_navigation()`: Performs the trigonometric calculations for distance and angle error.
-*   `update_state()`: The "brain" that checks distances and sensor thresholds to switch between Seek, Avoid, and Stop.
-*   `avoid_obstacle()`: Applies specific weights to IR sensor values to calculate a "repulsive" steering force.
-*   `go_to_goal()`: Implements the P-controller for smooth navigation toward coordinates.
-
----
-
-## 6. How to Run
-1.  Open **Webots R2025a**.
-2.  Load the world file: `worlds/Go_To_Goal_With_Obstacle_Avoidence.wbt`.
-3.  Ensure the controller `Go_To_Goal_With_Obstacle.py` is associated with the e-puck robot.
-4.  Press the **Play** button.
+| Sensor | الموقع | الاستخدام |
+| :--- | :--- | :--- |
+| `ps0` | أمام يمين | الـ sensor الأمامي الأيمن — أهم sensor للكشف |
+| `ps1` | قطري يمين | يمين قطري — ثاني أهم |
+| `ps2` | جانب يمين | جانب أيمن |
+| `ps3` | خلف يمين | خلف الروبوت (مش بنستخدمه في الكود ده) |
+| `ps4` | خلف يسار | خلف الروبوت (مش بنستخدمه) |
+| `ps5` | جانب يسار | جانب أيسر |
+| `ps6` | قطري يسار | يسار قطري — ثاني أهم |
+| `ps7` | أمام يسار | الـ sensor الأمامي الأيسر — أهم sensor للكشف |
 
 ---
 
-## 7. Robotics & Webots Knowledge Check (30 MCQs)
+### 3. الـ `run()` — القلب الرئيسي
+ده الـ main loop. بيتكرر كل timestep (32ms) ويعمل 4 خطوات بالترتيب:
 
-1.  **What type of drive system does the e-puck robot use?**
-    a) Holonomic Drive
-    b) Ackermann Steering
-    c) Differential Drive
-    d) Mecanum Drive
-    *Answer: c*
+```python
+while self.robot.step(self.timestep) != -1:
+```
+*الشرط ده معناه: فضل شغال طالما المحاكاة شغالة. لو المحاكاة وقفت (الـ step يرجع -1)، الكود يخرج.*
 
-2.  **Which sensor is primarily used to determine the robot's global (x, y) coordinates?**
-    a) Accelerometer
-    b) GPS
-    c) Lidar
-    d) Gyroscope
-    *Answer: b*
+| الخطوة | الدالة | بتعمل إيه |
+| :--- | :--- | :--- |
+| 1 | `read_sensors()` | تقرأ GPS + Compass + 8 proximity sensors |
+| 2 | `compute_navigation()` | تحسب المسافة والاتجاه للهدف |
+| 3 | `update_state()` | تقرر الحالة الجديدة (GOAL / AVOID / STOP) |
+| 4 | `execute_state()` | تنفذ السلوك المناسب للحالة الحالية |
 
-3.  **In Webots, what does the `timestep` parameter represent?**
-    a) The total duration of the simulation.
-    b) The real-world time elapsed.
-    c) The duration of one simulation step in milliseconds.
-    d) The speed of the robot.
-    *Answer: c*
+---
 
-4.  **What is the maximum rotational speed of an e-puck wheel motor in rad/s?**
-    a) 1.0
-    b) 3.14
-    c) 6.28
-    d) 10.0
-    *Answer: c*
+### 4. الـ `compute_navigation()` — حسابات الملاحة
+الدالة دي بتحسب إجابتين مهمتين: الروبوت بعيد قد ايه عن الهدف؟ ومحتاج يلف في أنهو اتجاه؟
 
-5.  **Which mathematical function is used to calculate the angle between two points?**
-    a) sin()
-    b) cos()
-    c) atan2()
-    d) sqrt()
-    *Answer: c*
+#### حساب المسافة (dist)
+```python
+dx = GOAL_X - pos[0]
+dy = GOAL_Y - pos[1]
+dist = sqrt(dx² + dy²)
+```
+*ده تطبيق لنظرية فيثاغورس. نحسب الفرق في X والفرق في Y، ونطلع الوتر = المسافة الحقيقية.*
 
-6.  **What is the purpose of normalizing the angle error in the range $[-\pi, \pi]$?**
-    a) To increase the robot's speed.
-    b) To ensure the robot turns the shortest way to the target.
-    c) To calibrate the compass.
-    d) To avoid obstacles.
-    *Answer: b*
+#### حساب الخطأ في الاتجاه (angle_error)
+```python
+robot_angle  = atan2(com[0], com[1])  # اتجاه الروبوت الحالي من الكومباص
+target_angle = atan2(dy, dx)           # الاتجاه المطلوب للهدف
+angle_error  = target_angle - robot_angle
+```
+*الـ `angle_error` بتقول: الروبوت محتاج يلف بقد ايه؟*
+*   قيمة موجبة (+) = يلف يسار
+*   قيمة سالبة (−) = يلف يمين
+*   صفر = شايل الاتجاه الصح
 
-7.  **In the provided code, what triggers the `STOP` state?**
-    a) Detecting an obstacle.
-    b) Battery depletion.
-    c) Distance to goal < 0.1 meters.
-    d) A timeout.
-    *Answer: c*
+الـ `while` loops بعدين بتعمل normalization — تضمن إن الزاوية دايماً بين -π و +π (بين -180 و +180 درجة):
+```python
+while angle_error >  π: angle_error -= 2π
+while angle_error < -π: angle_error += 2π
+```
 
-8.  **What behavior does a P-controller (Proportional) exhibit in steering?**
-    a) It turns at a constant speed regardless of error.
-    b) The turning intensity is proportional to the angle error.
-    c) It only turns when the error is zero.
-    d) It predicts future errors.
-    *Answer: b*
+---
 
-9.  **Which IR sensors are located on the very front of the e-puck?**
-    a) ps3 and ps4
-    b) ps2 and ps5
-    c) ps0 and ps7
-    d) ps1 and ps6
-    *Answer: c*
+### 5. الـ `update_state()` — قرار الحالة
+ده قلب الـ FSM. بيتحقق من 3 أولويات بالترتيب — أول شرط يتحقق يحدد الحالة وبيخرج فوراً:
+
+#### الأولوية 1 — وصل الهدف
+```python
+if dist < GOAL_THRESHOLD:
+    self.state = STOP
+```
+*أعلى أولوية. لو وصل على بعد 10cm من الهدف → STOP فوراً بغض النظر عن أي حاجة تانية.*
+
+#### الأولوية 2 — كشف عائق
+```python
+if front_obstacle > OBSTACLE_TRIGGER:
+    self.state = AVOID_OBSTACLE
+    self.avoid_cooldown_counter = AVOID_COOLDOWN
+```
+*لو أي sensor أمامي قرأ أكتر من 80 → يدخل AVOID ويـ reset الـ counter على 25.*
+
+#### الأولوية 3 — الـ Cooldown
+```python
+if self.avoid_cooldown_counter > 0:
+    self.avoid_cooldown_counter -= 1
+    self.state = AVOID_OBSTACLE
+```
+*حتى لو العائق اختفى من الـ sensors، الروبوت يفضل في AVOID لحد ما الـ counter يوصل لصفر. ده بيمنع الـ flickering (التذبذب السريع بين الحالتين).*
+
+#### Default — المشي للهدف
+```python
+self.state = GO_TO_GOAL
+```
+*لو مفيش عائق والـ cooldown خلص → يرجع يمشي للهدف.*
+
+---
+
+### 6. الـ `avoid_obstacle()` — تجنب العائق
+الدالة دي بتستخدم خوارزمية Braitenberg Vehicle — فكرتها بسيطة جداً: كل sensor بيأثر على العجلة المقابلة على الجانب التاني:
+
+| الموقف | اللي بيحصل | النتيجة |
+| :--- | :--- | :--- |
+| **عائق على اليمين** | ps0, ps1, ps2 ترتفع → `right_influence` كبيرة | `left_speed` تقل، `right_speed` تزيد → يلف يسار (ابتعد) |
+| **عائق على اليسار** | ps7, ps6, ps5 ترتفع → `left_influence` كبيرة | `right_speed` تقل، `left_speed` تزيد → يلف يمين (ابتعد) |
+| **لا عوائق** | كل الـ sensors منخفضة | `base_speed` لكلا العجلتين → يمشي للأمام |
+
+الـ formula:
+```python
+right_influence = (ps[0]*2.5 + ps[1]*1.5 + ps[2]*1.1) * 0.003
+left_influence  = (ps[7]*2.5 + ps[6]*1.8 + ps[5]*1.0) * 0.003
+
+left_speed  = base_speed - right_influence + left_influence
+right_speed = base_speed + right_influence - left_influence
+```
+*الـ SCALE = 0.003 بيحول القراءة الخام (0-1000) لقيمة سرعة معقولة. الـ weights (2.5, 1.5, 1.1) بتحدد مدى تأثير كل sensor — ps0 و ps7 الأماميين أهم فبيتلوا وزن أعلى.*
+
+---
+
+### 7. الـ `go_to_goal()` — المشي للهدف
+بتحسب سرعات العجلتين بناءً على المسافة والاتجاه:
+```python
+steering = kp * angle_error   # kp = 3.2
+```
+*الـ `steering` هو قوة اللفة. كلما كان الخطأ في الاتجاه أكبر، كلما لف الروبوت بسرعة أكبر. الـ `kp` هو كسب التناسب (Proportional Gain).*
+
+```python
+left_speed  = base_speed - steering
+right_speed = base_speed + steering
+```
+*لو steering موجب (لازم يلف يسار): اليسار تبطأ، اليمين تسرع → يلف يسار. والعكس بالعكس.*
+
+#### التبطيء قرب الهدف
+```python
+if dist < 0.6:
+    base_speed *= (dist / 0.6)
+```
+*لو بقى على بعد أقل من 60cm من الهدف، البيس سبيد بتتقلل تدريجياً. ده بيخلي الروبوت يقف بدقة ومش يعدي الهدف.*
+
+---
+
+### 8. الـ `set_speed()` — Helper
+دالة مساعدة بسيطة بتضمن إن السرعة دايماً في النطاق المسموح:
+```python
+def set_speed(self, left, right):
+    self.left_motor.setVelocity( max(min(left,  MAX_SPEED), -MAX_SPEED) )
+    self.right_motor.setVelocity(max(min(right, MAX_SPEED), -MAX_SPEED) )
+```
+*بدل ما نكرر الـ clamp في كل دالة، عملنا helper واحد. الـ `max(min(...))` بيضمن إن القيمة مش تعلى من MAX_SPEED (+6.28) ومش تنزل تحت -MAX_SPEED (-6.28).*
+
+---
+
+### ملخص التدفق الكامل
+لما الروبوت يشتغل، الـ loop بتكرر كده:
+1. يقرأ الـ sensors كل 32ms
+2. يحسب بعده عن الهدف واتجاهه
+3. يقرر حالته (GOAL أو AVOID أو STOP)
+4. لو GOAL: يحسب steering ويمشي للأمام مع لف تدريجي
+5. لو AVOID: يحسب تأثير كل sensor ويلف بعيد عن العائق مع الاستمرار للأمام
+6. لو STOP: يوقف العجلات ويخرج من الـ loop
+
+---
+
+## Robotics & Webots Knowledge Check (30 MCQs)
+
+1. **What type of drive system does the e-puck robot use?**
+   *Answer: Differential Drive*
+
+2. **Which sensor is primarily used to determine the robot's global (x, y) coordinates?**
+   *Answer: GPS*
+
+3. **In Webots, what does the `timestep` parameter represent?**
+   *Answer: The duration of one simulation step in milliseconds.*
+
+4. **What is the maximum rotational speed of an e-puck wheel motor in rad/s?**
+   *Answer: 6.28*
+
+5. **Which mathematical function is used to calculate the angle between two points?**
+   *Answer: atan2()*
+
+6. **What is the purpose of normalizing the angle error in the range [-π, π]?**
+   *Answer: To ensure the robot turns the shortest way to the target.*
+
+7. **In the provided code, what triggers the `STOP` state?**
+   *Answer: Distance to goal < 0.1 meters.*
+
+8. **What behavior does a P-controller (Proportional) exhibit in steering?**
+   *Answer: The turning intensity is proportional to the angle error.*
+
+9. **Which IR sensors are located on the very front of the e-puck?**
+   *Answer: ps0 and ps7*
 
 10. **What is a "Finite State Machine" (FSM) in robotics?**
-    a) A hardware component.
-    b) A model where the robot moves between discrete logical states.
-    c) A machine that never stops.
-    d) A type of motor.
-    *Answer: b*
+    *Answer: A model where the robot moves between discrete logical states.*
 
 11. **Why is `math.sqrt(dx**2 + dy**2)` used in the code?**
-    a) To calculate speed.
-    b) To calculate the Euclidean distance to the goal.
-    c) To calculate the heading.
-    d) To normalize sensor values.
-    *Answer: b*
+    *Answer: To calculate the Euclidean distance to the goal.*
 
 12. **The "Braitenberg Vehicle" logic used for avoidance is primarily:**
-    a) Deliberative
-    b) Reactive
-    c) Stochastic
-    d) Manual
-    *Answer: b*
+    *Answer: Reactive*
 
 13. **What does the Compass sensor return in Webots?**
-    a) A single angle in degrees.
-    b) A North-pointing vector (x, y, z).
-    c) The name of the nearest pole.
-    d) A map of the environment.
-    *Answer: b*
+    *Answer: A North-pointing vector (x, y, z).*
 
 14. **If the `angle_error` is positive in a standard coordinate system, the robot should turn:**
-    a) Right
-    b) Left
-    c) Backward
-    d) It should stop
-    *Answer: b*
+    *Answer: Left*
 
 15. **What is the effect of the `AVOID_COOLDOWN` constant?**
-    a) It cools down the physical motors.
-    b) It prevents the robot from jittering between states when an obstacle is barely detected.
-    c) It slows down the simulation.
-    d) It resets the GPS.
-    *Answer: b*
+    *Answer: It prevents the robot from jittering between states when an obstacle is barely detected.*
 
 16. **In differential drive, if `left_speed = 5` and `right_speed = -5`, what happens?**
-    a) The robot moves forward fast.
-    b) The robot moves backward.
-    c) The robot rotates in place.
-    d) The robot stops.
-    *Answer: c*
+    *Answer: The robot rotates in place.*
 
 17. **What is the unit of distance usually used in Webots?**
-    a) Centimeters
-    b) Inches
-    c) Meters
-    d) Pixels
-    *Answer: c*
+    *Answer: Meters*
 
 18. **Which of these is NOT a state in the project's FSM?**
-    a) GO_TO_GOAL
-    b) AVOID_OBSTACLE
-    c) RECHARGE_BATTERY
-    d) STOP
-    *Answer: c*
+    *Answer: RECHARGE_BATTERY*
 
 19. **What does "Localization" mean in robotics?**
-    a) Finding the goal.
-    b) Knowing the robot's own position relative to the environment.
-    c) Translating code into different languages.
-    d) Setting the motor power.
-    *Answer: b*
+    *Answer: Knowing the robot's own position relative to the environment.*
 
 20. **Proximity sensors on the e-puck work based on:**
-    a) Ultrasonic waves
-    b) Infrared light reflection
-    c) Laser LIDAR
-    d) Physical bumpers
-    *Answer: b*
+    *Answer: Infrared light reflection*
 
 21. **In the `go_to_goal` function, why is `base_speed` multiplied by `(dist / 0.6)`?**
-    a) To speed up when near the goal.
-    b) To perform a "smooth stop" by decelerating near the target.
-    c) To save power.
-    d) To avoid hitting the goal too hard.
-    *Answer: b*
+    *Answer: To perform a "smooth stop" by decelerating near the target.*
 
 22. **What happens to IR sensor values as an object gets closer?**
-    a) The values decrease toward 0.
-    b) The values increase.
-    c) The values stay the same.
-    d) The sensor turns off.
-    *Answer: b*
+    *Answer: The values increase.*
 
 23. **Which file extension is used for Webots world files?**
-    a) .py
-    b) .wbt
-    c) .exe
-    d) .world
-    *Answer: b*
+    *Answer: .wbt*
 
 24. **What is `kp` in the context of the navigation controller?**
-    a) Kinetic Potential
-    b) Key Point
-    c) Proportional Gain
-    d) Kilopascal
-    *Answer: c*
+    *Answer: Proportional Gain*
 
 25. **The `atan2(y, x)` function is preferred over `atan(y/x)` because:**
-    a) It is faster.
-    b) It handles all four quadrants and prevents division by zero.
-    c) It uses degrees instead of radians.
-    d) It is a Python-only feature.
-    *Answer: b*
+    *Answer: It handles all four quadrants and prevents division by zero.*
 
 26. **Which direction does the positive Z-axis usually point in Webots (ENU)?**
-    a) Forward
-    b) Right
-    c) Up
-    d) Down
-    *Answer: c*
+    *Answer: Up*
 
 27. **What is "Odometry"?**
-    a) Measuring the robot's smell.
-    b) Using wheel encoders to estimate change in position over time.
-    c) A type of distance sensor.
-    d) The study of robot paths.
-    *Answer: b*
+    *Answer: Using wheel encoders to estimate change in position over time.*
 
 28. **In the code, `ps_values[0]` and `ps_values[7]` represent:**
-    a) Rear sensors
-    b) Side sensors
-    c) Front sensors
-    d) Internal sensors
-    *Answer: c*
+    *Answer: Front sensors*
 
 29. **What is the main disadvantage of purely reactive obstacle avoidance?**
-    a) It is too slow.
-    b) The robot can get stuck in local minima (e.g., U-shaped obstacles).
-    c) It requires a map.
-    d) It uses too much memory.
-    *Answer: b*
+    *Answer: The robot can get stuck in local minima (e.g., U-shaped obstacles).*
 
 30. **To make the robot turn faster for the same angle error, you should:**
-    a) Increase `kp`.
-    b) Decrease `kp`.
-    c) Change the GPS.
-    d) Increase the `GOAL_THRESHOLD`.
-    *Answer: a*
+    *Answer: Increase `kp`.*
